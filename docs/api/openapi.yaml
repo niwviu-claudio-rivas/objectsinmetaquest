@@ -1,0 +1,331 @@
+openapi: 3.0.3
+info:
+  title: Objects in Meta Quest API
+  version: 0.1.0
+  description: |
+    API para registrar objetos virtuales anclados con Spatial Anchors de Meta.
+    El backend guarda el UUID del ancla y los metadatos; la pose es relativa al ancla.
+servers:
+  - url: http://localhost:3000
+    description: Desarrollo local
+security:
+  - DeviceKey: []
+tags:
+  - name: Spaces
+  - name: Objects
+  - name: Health
+paths:
+  /health:
+    get:
+      tags: [Health]
+      security: []
+      operationId: getHealth
+      summary: Estado del servicio
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+  /v1/spaces:
+    get:
+      tags: [Spaces]
+      operationId: listSpaces
+      summary: Lista los espacios
+      responses:
+        '200':
+          description: Espacios
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Space' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Spaces]
+      operationId: createSpace
+      summary: Crea un espacio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSpace' }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Space' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /v1/spaces/{spaceId}:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Spaces]
+      operationId: getSpace
+      summary: Obtiene un espacio
+      responses:
+        '200':
+          description: Espacio
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Space' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/spaces/{spaceId}/objects:
+    parameters:
+      - $ref: '#/components/parameters/SpaceId'
+    get:
+      tags: [Objects]
+      operationId: listObjects
+      summary: Lista los objetos activos de un espacio
+      parameters:
+        - name: updatedSince
+          in: query
+          required: false
+          description: Devuelve solo objetos modificados (incluye borrados) desde esta fecha, para sincronización incremental.
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Objetos
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PlacedObject' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Objects]
+      operationId: createObject
+      summary: Registra un objeto colocado
+      description: |
+        Se llama después de que `SaveAnchorAsync()` tuvo éxito en el visor.
+        Es idempotente por `anchorUuid`: repetir la llamada devuelve el objeto existente (200).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreatePlacedObject' }
+      responses:
+        '201':
+          description: Creado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlacedObject' }
+        '200':
+          description: Ya existía (reintento idempotente)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlacedObject' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /v1/objects/{objectId}:
+    parameters:
+      - $ref: '#/components/parameters/ObjectId'
+    get:
+      tags: [Objects]
+      operationId: getObject
+      summary: Obtiene un objeto
+      responses:
+        '200':
+          description: Objeto
+          headers:
+            ETag:
+              schema: { type: string }
+              description: Versión actual del objeto
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlacedObject' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Objects]
+      operationId: updateObject
+      summary: Actualiza forma, color, escala, pose o ancla
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          description: Versión esperada (concurrencia optimista)
+          schema: { type: string, example: '3' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdatePlacedObject' }
+      responses:
+        '200':
+          description: Actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PlacedObject' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '412':
+          description: La versión no coincide; recargar y reintentar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      tags: [Objects]
+      operationId: deleteObject
+      summary: Borra (soft delete) un objeto
+      description: Idempotente. El visor debe llamar después a `EraseAnchorAsync()`.
+      responses:
+        '204': { description: Borrado }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+components:
+  securitySchemes:
+    DeviceKey:
+      type: apiKey
+      in: header
+      name: X-Device-Key
+  parameters:
+    SpaceId:
+      name: spaceId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    ObjectId:
+      name: objectId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: Llave ausente o inválida
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: No encontrado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: Datos inválidos
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Shape:
+      type: string
+      enum: [cube, sphere, cylinder, pyramid]
+    Color:
+      type: string
+      description: Clave de la paleta pastel (ver docs/architecture.md §4)
+      enum: [blue, green, yellow, pink]
+    AnchorStorage:
+      type: string
+      enum: [local, shared]
+    Vector3:
+      type: object
+      required: [x, y, z]
+      properties:
+        x: { type: number }
+        y: { type: number }
+        z: { type: number }
+    Quaternion:
+      type: object
+      required: [x, y, z, w]
+      properties:
+        x: { type: number }
+        y: { type: number }
+        z: { type: number }
+        w: { type: number }
+    Pose:
+      type: object
+      description: Metros, sistema de coordenadas de Unity (Y arriba).
+      required: [position, rotation]
+      properties:
+        position: { $ref: '#/components/schemas/Vector3' }
+        rotation: { $ref: '#/components/schemas/Quaternion' }
+    Space:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 120 }
+        sharingGroupUuid:
+          type: string
+          format: uuid
+          nullable: true
+          description: Grupo para Shared Spatial Anchors (paso 4)
+        createdAt: { type: string, format: date-time }
+    CreateSpace:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+    PlacedObject:
+      type: object
+      required: [id, spaceId, anchorUuid, anchorStorage, shape, color, scale, localPose, version, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        spaceId: { type: string, format: uuid }
+        anchorUuid:
+          type: string
+          format: uuid
+          description: UUID de OVRSpatialAnchor
+        anchorStorage: { $ref: '#/components/schemas/AnchorStorage' }
+        shape: { $ref: '#/components/schemas/Shape' }
+        color: { $ref: '#/components/schemas/Color' }
+        scale:
+          type: number
+          minimum: 0.05
+          maximum: 2.0
+          description: Tamaño en metros (lado o diámetro)
+        localPose: { $ref: '#/components/schemas/Pose' }
+        lastWorldPose:
+          type: object
+          allOf: [{ $ref: '#/components/schemas/Pose' }]
+          nullable: true
+          description: Solo diagnóstico; no usar para reposicionar
+        createdByDeviceId: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        deletedAt:
+          type: string
+          format: date-time
+          nullable: true
+    CreatePlacedObject:
+      type: object
+      required: [anchorUuid, shape, color]
+      properties:
+        anchorUuid: { type: string, format: uuid }
+        anchorStorage:
+          allOf: [{ $ref: '#/components/schemas/AnchorStorage' }]
+          default: local
+        shape: { $ref: '#/components/schemas/Shape' }
+        color: { $ref: '#/components/schemas/Color' }
+        scale: { type: number, minimum: 0.05, maximum: 2.0, default: 0.2 }
+        localPose:
+          allOf: [{ $ref: '#/components/schemas/Pose' }]
+          description: Por defecto identidad
+        lastWorldPose: { $ref: '#/components/schemas/Pose' }
+    UpdatePlacedObject:
+      type: object
+      minProperties: 1
+      properties:
+        anchorUuid: { type: string, format: uuid }
+        anchorStorage: { $ref: '#/components/schemas/AnchorStorage' }
+        shape: { $ref: '#/components/schemas/Shape' }
+        color: { $ref: '#/components/schemas/Color' }
+        scale: { type: number, minimum: 0.05, maximum: 2.0 }
+        localPose: { $ref: '#/components/schemas/Pose' }
+        lastWorldPose: { $ref: '#/components/schemas/Pose' }
+    Error:
+      type: object
+      required: [statusCode, message]
+      properties:
+        statusCode: { type: integer }
+        message: { type: string }
+        details: {}
