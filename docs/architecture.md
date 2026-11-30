@@ -191,8 +191,10 @@ guardada sin registro en el backend) lo resuelve el outbox.
   tenga la configuración de plataforma de Meta (App ID).
 
 ## 6. Seguridad
-- **MVP:** cada visor tiene una llave (`X-Device-Key`). El backend guarda solo el hash
-  (argon2) y las llaves se dan de alta con un script de administración.
+- **MVP:** cada visor tiene una llave (`X-Device-Key`) aleatoria de 256 bits. El backend
+  guarda solo su hash SHA-256, que basta para llaves de alta entropía y permite buscarlas
+  por hash. Las llaves se dan de alta con un script de administración y se muestran una
+  sola vez.
 - **Producto:** migrar a OAuth2/OIDC con organizaciones y roles. El contrato ya separa
   `Device` de la autoría, así que el cambio no rompe el modelo.
 - Solo HTTPS. Hay rate limiting por llave y validación estricta de enums y rangos
