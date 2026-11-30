@@ -1,0 +1,22 @@
+# Node
+node_modules/
+dist/
+.env
+*.log
+
+# Unity
+quest-app/[Ll]ibrary/
+quest-app/[Tt]emp/
+quest-app/[Oo]bj/
+quest-app/[Bb]uild/
+quest-app/[Bb]uilds/
+quest-app/[Ll]ogs/
+quest-app/[Uu]ser[Ss]ettings/
+quest-app/*.csproj
+quest-app/*.sln
+*.apk
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
