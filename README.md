@@ -11,6 +11,6 @@ se almacenan en un backend propio.
 
 ```
 docs/        Arquitectura, decisiones y contrato de la API
-backend/     API REST (NestJS + PostgreSQL)
+backend/     API REST (FastAPI + PostgreSQL)
 quest-app/   Proyecto Unity (Meta XR SDK)
 ```

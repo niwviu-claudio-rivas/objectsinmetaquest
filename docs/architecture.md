@@ -59,7 +59,7 @@ flowchart LR
     PM --> OS
   end
   AS <-->|"save / load / erase"| MetaStore[("Almacenamiento de anclas<br/>local o nube de Meta")]
-  OS <-->|"HTTPS + X-Device-Key"| API["Backend API<br/>NestJS"]
+  OS <-->|"HTTPS + X-Device-Key"| API["Backend API<br/>FastAPI (Python)"]
   API --> DB[("PostgreSQL")]
 ```
 
@@ -68,7 +68,7 @@ flowchart LR
 | **PlacementManager** (Unity) | Selección de forma y color, previsualización (ghost), confirmar colocación, mover y borrar. |
 | **AnchorService** (Unity) | Envoltorio sobre `OVRSpatialAnchor`: crear, guardar, cargar por UUID, localizar, enlazar y borrar. Aísla la versión del SDK. |
 | **ObjectSync** (Unity) | Cliente de la API. Mantiene un *outbox* persistente para operaciones pendientes y reintentos con backoff. |
-| **Backend API** (NestJS) | Fuente de verdad de los objetos y sus metadatos. Valida, versiona y aplica *soft delete*. |
+| **Backend API** (FastAPI, Python 3.12) | Fuente de verdad de los objetos y sus metadatos. Valida con Pydantic v2, versiona y aplica *soft delete*. Persiste con SQLAlchemy 2 (async) y migra con Alembic. |
 | **PostgreSQL** | Persistencia. |
 
 ## 4. Modelo de datos
@@ -212,7 +212,7 @@ guardada sin registro en el backend) lo resuelve el outbox.
 |----|----------|--------------------------|-------|
 | ADR-1 | Unity 6 LTS con Meta XR SDK | Unreal, WebXR | Es el soporte más maduro de anclas, passthrough y MRUK, con muchos ejemplos oficiales. |
 | ADR-2 | Spatial Anchors con UUID en el backend | GPS, coordenadas de mundo | El Quest no tiene GPS y el origen de mundo cambia en cada sesión. |
-| ADR-3 | NestJS + PostgreSQL | Firebase, Supabase | Base de producto propia, portable, con tipado y OpenAPI generable. |
+| ADR-3 | FastAPI + SQLAlchemy 2 + Alembic + PostgreSQL | NestJS, Firebase, Supabase | Es el stack preferido del equipo. Es una base de producto propia y portable, con tipado (Pydantic) y OpenAPI nativo. Además encaja con la línea de IA del equipo, que ya trabaja en Python. |
 | ADR-4 | El backend guarda metadatos y no la geometría del espacio | Exportar mapas espaciales | Meta no expone el mapa. El ancla es la abstracción soportada. |
 | ADR-5 | Soft delete y versión optimista | Borrado físico | Permite auditar y sincronizar entre visores. |
 
@@ -225,5 +225,5 @@ guardada sin registro en el backend) lo resuelve el outbox.
 | Hay deriva en objetos lejanos al ancla. | Un ancla por objeto y movimientos de más de 3 m crean un ancla nueva. |
 
 ## 10. Siguiente paso
-Paso 2: implementar el backend según [`openapi.yaml`](api/openapi.yaml) en `backend/`, con
-migraciones, docker-compose y pruebas e2e.
+Paso 2: implementar el backend según [`openapi.yaml`](api/openapi.yaml) en `backend/` con FastAPI,
+migraciones de Alembic, docker-compose y pruebas con pytest.
