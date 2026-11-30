@@ -6,7 +6,7 @@ info:
     API para registrar objetos virtuales anclados con Spatial Anchors de Meta.
     El backend guarda el UUID del ancla y los metadatos; la pose es relativa al ancla.
 servers:
-  - url: http://localhost:3000
+  - url: http://localhost:8000
     description: Desarrollo local
 security:
   - DeviceKey: []
@@ -125,6 +125,8 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/AnchorConflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /v1/objects/{objectId}:
     parameters:
       - $ref: '#/components/parameters/ObjectId'
@@ -168,8 +170,14 @@ paths:
         '400': { $ref: '#/components/responses/ValidationError' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/AnchorConflict' }
         '412':
           description: La versión no coincide; recargar y reintentar
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '428':
+          description: Falta el encabezado If-Match
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -179,8 +187,13 @@ paths:
       summary: Borra (soft delete) un objeto
       description: Idempotente. El visor debe llamar después a `EraseAnchorAsync()`.
       responses:
-        '204': { description: Borrado }
+        '204': { description: Borrado (o ya estaba borrado) }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: El objeto nunca existió
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
 components:
   securitySchemes:
     DeviceKey:
@@ -206,6 +219,16 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
     NotFound:
       description: No encontrado
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AnchorConflict:
+      description: El anchorUuid ya pertenece a otro objeto (de otro espacio o borrado)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Se superó el límite de peticiones por minuto del visor
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
